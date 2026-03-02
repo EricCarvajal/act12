@@ -1,0 +1,65 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+################################
+#### Definició de variables ####
+################################
+IMATGE_BOX = "debian/bookworm64"
+PROVIDER = "virtualbox"
+NOM_MAQUINA = "pj9f4a12-ercafr"
+NOM_DOMINI = "clotfje.net"
+MEMORIA_RAM = 2048
+NUM_CPUS = 3
+TARGETA_XARXA = "Wi-Fi" # Assegura't que aquest nom coincideix exactament amb el del teu sistema
+
+##############################################
+#### Definició de la màquina. Provision   ####
+##############################################
+Vagrant.configure("2") do |config|
+  
+  config.vm.define NOM_MAQUINA do |node|
+    node.vm.box = IMATGE_BOX
+    node.vm.hostname = "#{NOM_MAQUINA}.#{NOM_DOMINI}"
+    
+    # Configuració de xarxa bridge amb la Wi-Fi
+    node.vm.network "public_network", bridge: TARGETA_XARXA
+    
+    node.vm.provider PROVIDER do |prov|
+      prov.name = NOM_MAQUINA
+      prov.memory = MEMORIA_RAM
+      prov.cpus = NUM_CPUS
+      # Opcional: Activa la virtualització niada si vols córrer contenidors pesats
+      prov.customize ["modifyvm", :id, "--hwvirtex", "on"]
+    end
+
+    ##########################################################################################################
+    #### Programari a instal·lar i instruccions a executar durant la creació                          ####
+    ##########################################################################################################
+    node.vm.provision "shell", inline: <<-SHELL
+      export DEBIAN_FRONTEND=noninteractive
+      
+      #### 1. Actualització i eines de sistema (net-tools, whois)
+      sudo apt-get update -y
+      sudo apt-get install -y net-tools whois curl ca-certificates gnupg
+
+      #### 2. Instal·lació de Docker
+      # Afegir la clau GPG oficial de Docker
+      sudo install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+      sudo chmod a+r /etc/apt/keyrings/docker.gpg
+
+      # Configurar el repositori
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+      https://download.docker.com/linux/debian bookworm stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+      
+      sudo apt-get update -y
+      sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+      #### 3. Gestió d'usuaris (Afegir vagrant al grup docker)
+      # Nota: El grup sol ser 'docker' (en minúscula i sense la 's' final per defecte)
+      sudo usermod -aG docker vagrant
+      
+      echo "Configuració finalitzada amb èxit."
+    SHELL
+  end
+end
